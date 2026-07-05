@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>שעון נוכחות</title>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyACjTPLkde46QJvbhlDMiRpX9c2cj7_lpg",
+    authDomain: "shift-manager-776bb.firebaseapp.com",
+    projectId: "shift-manager-776bb",
+    storageBucket: "shift-manager-776bb.firebasestorage.app",
+    messagingSenderId: "561946929662",
+    appId: "1:561946929662:web:e160dc3eab92e264c8f8af"
+  };
+  firebase.initializeApp(firebaseConfig);
+  window.__db = firebase.firestore();
+</script>
+<script type="text/babel">
+const { useState, useEffect, useMemo, useRef } = React;
+const db = window.__db;
+
+/* ---------- inline icons (no external dependency) ---------- */
+function Icon({ children, size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {children}
+    </svg>
+  );
+}
+const Plus = (p) => <Icon {...p}><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></Icon>;
+const Trash2 = (p) => <Icon {...p}><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></Icon>;
+const Download = (p) => <Icon {...p}><path d="M12 3v12"/><polyline points="7 10 12 15 17 10"/><path d="M5 21h14"/></Icon>;
+const LogIn = (p) => <Icon {...p}><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></Icon>;
+const LogOut = (p) => <Icon {...p}><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></Icon>;
+const Users = (p) => <Icon {...p}><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></Icon>;
+const History = (p) => <Icon {...p}><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></Icon>;
+const Pencil = (p) => <Icon {...p}><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></Icon>;
+const XIcon = (p) => <Icon {...p}><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></Icon>;
+const Check = (p) => <Icon {...p}><polyline points="20 6 9 17 4 12"/></Icon>;
+const UserRound = (p) => <Icon {...p}><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></Icon>;
+
+const PALETTE = {
+  bg: "#14181C", surface: "#1B2028", surface2: "#232A32", border: "#2E3742",
+  text: "#E7EAED", textDim: "#8B939C", amber: "#DDAE57", clay: "#D8785F", sage: "#6FB088",
+};
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function fmtTime(d) { return d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
+function fmtTimeShort(d) { return d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }); }
+function fmtDate(d) { return d.toLocaleDateString("he-IL", { day: "2-digit", month: "2-digit", year: "numeric" }); }
+function monthKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
+const HEB_MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
+function monthLabel(key) { const [y, m] = key.split("-"); return `${HEB_MONTHS[parseInt(m, 10) - 1]} ${y}`; }
+function durationMs(inISO, outISO) { return new Date(outISO).getTime() - new Date(inISO).getTime(); }
+function fmtDuration(ms) {
+  if (ms < 0) ms = 0;
+  const totalMin = Math.round(ms / 60000);
+  return `${Math.floor(totalMin / 60)}:${String(totalMin % 60).padStart(2, "0")}`;
+}
+function toDateInput(d) { const p = (n) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`; }
+function toTimeInput(d) { const p = (n) => String(n).padStart(2, "0"); return `${p(d.getHours())}:${p(d.getMinutes())}`; }
+function combineToISO(dateStr, timeStr) {
+  if (!dateStr || !timeStr) return null;
+  const d = new Date(`${dateStr}T${timeStr}:00`);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function TimeClockApp() {
+  const [employees, setEmployees] = useState([]);
+  const [logs, setLogs] = useState([]);
+  const [synced, setSynced] = useState(false);
+  const [now, setNow] = useState(new Date());
+  const [newName, setNewName] = useState("");
+  const [stampFx, setStampFx] = useState({});
+  const [filterEmp, setFilterEmp] = useState("all");
+  const [filterMonth, setFilterMonth] = useState("all");
+  const [selectedEmpId, setSelectedEmpId] = useState(null);
+  const [editingLogId, setEditingLogId] = useState(null);
+  const [editForm, setEditForm] = useState({ inDate: "", inTime: "", outDate: "", outTime: "" });
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualForm, setManualForm] = useState({ inDate: "", inTime: "", outDate: "", outTime: "" });
+  const fxTimers = useRef({});
+
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    const unsubEmp = db.collection("employees").onSnapshot(
+      (snap) => { setEmployees(snap.docs.map((d) => ({ id: d.id, ...d.data() }))); setSynced(true); },
+      (err) => console.error("employees sync error", err)
+    );
+    const unsubLogs = db.collection("logs").onSnapshot(
+      (snap) => setLogs(snap.docs.map((d) => ({ id: d.id, ...d.data() }))),
+      (err) => console.error("logs sync error", err)
+    );
+    return () => { unsubEmp(); unsubLogs(); };
+  }, []);
+
+  function openLogFor(empId) { return logs.find((l) => l.employeeId === empId && !l.outTime); }
+
+  function fireStamp(empId, kind) {
+    setStampFx((s) => ({ ...s, [empId]: kind }));
+    clearTimeout(fxTimers.current[empId]);
+    fxTimers.current[empId] = setTimeout(() => {
+      setStampFx((s) => { const c = { ...s }; delete c[empId]; return c; });
+    }, 1400);
+  }
+
+  async function punchIn(empId) {
+    if (openLogFor(empId)) return;
+    fireStamp(empId, "in");
+    try {
+      await db.collection("logs").doc(uid()).set({ employeeId: empId, inTime: new Date().toISOString(), outTime: null });
+    } catch (err) { alert("שגיאה בשמירה: " + err.message); }
+  }
+  async function punchOut(empId) {
+    const open = openLogFor(empId);
+    if (!open) return;
+    fireStamp(empId, "out");
+    try {
+      await db.collection("logs").doc(open.id).update({ outTime: new Date().toISOString() });
+    } catch (err) { alert("שגיאה בשמירה: " + err.message); }
+  }
+  async function addEmployee() {
+    const name = newName.trim();
+    if (!name) return;
+    setNewName("");
+    try { await db.collection("employees").doc(uid()).set({ name }); }
+    catch (err) { alert("שגיאה בשמירה: " + err.message); }
+  }
+  async function removeEmployee(empId) {
+    if (openLogFor(empId)) { alert("לא ניתן למחוק עובד שנמצא כרגע בעבודה. יש לבצע יציאה קודם."); return; }
+    if (!confirm("למחוק את העובד? היסטוריית הנוכחות שלו תישמר.")) return;
+    try { await db.collection("employees").doc(empId).delete(); }
+    catch (err) { alert("שגיאה במחיקה: " + err.message); }
+  }
+  async function deleteLog(logId) {
+    if (!confirm("למחוק את הרשומה הזו?")) return;
+    try { await db.collection("logs").doc(logId).delete(); }
+    catch (err) { alert("שגיאה במחיקה: " + err.message); }
+  }
+  function startEdit(log) {
+    const inD = new Date(log.inTime);
+    const outD = log.outTime ? new Date(log.outTime) : null;
+    setEditForm({
+      inDate: toDateInput(inD), inTime: toTimeInput(inD),
+      outDate: outD ? toDateInput(outD) : toDateInput(inD),
+      outTime: outD ? toTimeInput(outD) : "",
+    });
+    setEditingLogId(log.id);
+  }
+  function cancelEdit() { setEditingLogId(null); }
+  async function saveEdit(logId) {
+    const inISO = combineToISO(editForm.inDate, editForm.inTime);
+    if (!inISO) { alert("יש להזין תאריך ושעת כניסה תקינים."); return; }
+    let outISO = null;
+    if (editForm.outTime) {
+      outISO = combineToISO(editForm.outDate || editForm.inDate, editForm.outTime);
+      if (!outISO) { alert("שעת היציאה אינה תקינה."); return; }
+      if (new Date(outISO) <= new Date(inISO)) { alert("שעת היציאה חייבת להיות אחרי שעת הכניסה."); return; }
+    }
+    try {
+      await db.collection("logs").doc(logId).update({ inTime: inISO, outTime: outISO });
+      setEditingLogId(null);
+    } catch (err) { alert("שגיאה בשמירה: " + err.message); }
+  }
+  function openManualAdd() {
+    const d = new Date();
+    setManualForm({ inDate: toDateInput(d), inTime: toTimeInput(d), outDate: toDateInput(d), outTime: "" });
+    setManualOpen(true);
+  }
+  async function submitManual(empId) {
+    const inISO = combineToISO(manualForm.inDate, manualForm.inTime);
+    if (!inISO) { alert("יש להזין תאריך ושעת כניסה תקינים."); return; }
+    let outISO = null;
+    if (manualForm.outTime) {
+      outISO = combineToISO(manualForm.outDate || manualForm.inDate, manualForm.outTime);
+      if (!outISO || new Date(outISO) <= new Date(inISO)) { alert("שעת היציאה אינה תקינה או קודמת לשעת הכניסה."); return; }
+    }
+    try {
+      await db.collection("logs").doc(uid()).set({ employeeId: empId, inTime: inISO, outTime: outISO });
+      setManualOpen(false);
+    } catch (err) { alert("שגיאה בשמירה: " + err.message); }
+  }
+  function closeModal() { setSelectedEmpId(null); setEditingLogId(null); setManualOpen(false); }
+
+  const empName = (id) => { const e = employees.find((x) => x.id === id); return e ? e.name : "עובד שהוסר"; };
+
+  const monthOptions = useMemo(() => {
+    const set = new Set(logs.map((l) => monthKey(new Date(l.inTime))));
+    return Array.from(set).sort().reverse();
+  }, [logs]);
+
+  const filteredLogs = useMemo(() => {
+    return logs
+      .filter((l) => (filterEmp === "all" ? true : l.employeeId === filterEmp))
+      .filter((l) => (filterMonth === "all" ? true : monthKey(new Date(l.inTime)) === filterMonth))
+      .sort((a, b) => new Date(b.inTime) - new Date(a.inTime));
+  }, [logs, filterEmp, filterMonth]);
+
+  const monthlyTotals = useMemo(() => {
+    const totals = {};
+    filteredLogs.forEach((l) => { if (l.outTime) totals[l.employeeId] = (totals[l.employeeId] || 0) + durationMs(l.inTime, l.outTime); });
+    return totals;
+  }, [filteredLogs]);
+
+  function exportExcel() {
+    const empIds = filterEmp === "all" ? Array.from(new Set(filteredLogs.map((l) => l.employeeId))) : [filterEmp];
+    if (empIds.length === 0) return;
+
+    const grouped = empIds.map((id) => ({
+      id, name: empName(id),
+      entries: filteredLogs.filter((l) => l.employeeId === id).sort((a, b) => new Date(a.inTime) - new Date(b.inTime)),
+    }));
+
+    const maxRows = Math.max(0, ...grouped.map((g) => g.entries.length));
+    const row1 = [], row2 = [];
+    grouped.forEach((g) => { row1.push(g.name, "", "", ""); row2.push("תאריך", "כניסה", "יציאה", 'סה"כ שעות'); });
+    const rows = [row1, row2];
+
+    for (let i = 0; i < maxRows; i++) {
+      const row = [];
+      grouped.forEach((g) => {
+        const l = g.entries[i];
+        if (!l) { row.push("", "", "", ""); return; }
+        const inD = new Date(l.inTime);
+        const dur = l.outTime ? durationMs(l.inTime, l.outTime) : 0;
+        row.push(fmtDate(inD), fmtTimeShort(inD), l.outTime ? fmtTimeShort(new Date(l.outTime)) : "בעבודה", l.outTime ? fmtDuration(dur) : "");
+      });
+      rows.push(row);
+    }
+    rows.push(grouped.flatMap(() => ["", "", "", ""]));
+    const totalsRow = [];
+    grouped.forEach((g) => {
+      const total = g.entries.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0);
+      totalsRow.push('סה"כ שעות', "", "", fmtDuration(total));
+    });
+    rows.push(totalsRow);
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws["!merges"] = grouped.map((g, idx) => ({ s: { r: 0, c: idx * 4 }, e: { r: 0, c: idx * 4 + 3 } }));
+    ws["!cols"] = grouped.flatMap(() => [{ wch: 13 }, { wch: 9 }, { wch: 9 }, { wch: 12 }]);
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "דוח נוכחות");
+    const label = filterMonth === "all" ? "הכל" : monthLabel(filterMonth);
+    XLSX.writeFile(wb, `דוח-נוכחות-${label}.xlsx`);
+  }
+
+  return (
+    <div className="tc-root">
+      <div className="tc-header">
+        <div>
+          <h1 className="tc-title">שעון נוכחות</h1>
+          <div className="tc-sub">
+            <span className={`tc-sync-dot ${synced ? "tc-sync-on" : ""}`}></span>
+            {synced ? "מסונכרן — נתונים משותפים לכל מחשב" : "מתחבר לבסיס הנתונים..."}
+          </div>
+        </div>
+        <div>
+          <div className="tc-clock">{fmtTime(now)}</div>
+          <div className="tc-clock-date">{fmtDate(now)}</div>
+        </div>
+      </div>
+
+      <div className="tc-section">
+        <div className="tc-section-head"><Users size={18} /> עובדים</div>
+        <div className="tc-add-row">
+          <input className="tc-input" placeholder="שם עובד חדש..." value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && addEmployee()} />
+          <button className="tc-btn tc-btn-dark" onClick={addEmployee}><Plus size={16} /> הוסף עובד</button>
+        </div>
+
+        {employees.length === 0 ? (
+          <div className="tc-empty">אין עדיין עובדים. הוסף עובד כדי להתחיל.</div>
+        ) : (
+          <div className="tc-grid">
+            {employees.map((emp) => {
+              const open = openLogFor(emp.id);
+              const isIn = !!open;
+              const fx = stampFx[emp.id];
+              const lastLog = logs.filter((l) => l.employeeId === emp.id).sort((a, b) => new Date(b.inTime) - new Date(a.inTime))[0];
+              return (
+                <div className="tc-card" key={emp.id}>
+                  {fx && <div className={`tc-stamp ${fx === "in" ? "tc-stamp-in" : "tc-stamp-out"}`}>{fx === "in" ? "נכנס/ה" : "יצא/ה"}</div>}
+                  <div className="tc-card-top">
+                    <button className="tc-card-name tc-card-name-btn" onClick={() => setSelectedEmpId(emp.id)}>{emp.name}</button>
+                    <button className="tc-remove" onClick={() => removeEmployee(emp.id)} title="מחק עובד"><Trash2 size={15} /></button>
+                  </div>
+                  <div className={`tc-status ${isIn ? "tc-status-in" : "tc-status-out"}`}>
+                    <span className="tc-dot" style={{ background: isIn ? PALETTE.sage : PALETTE.textDim }} />
+                    {isIn ? "בעבודה כרגע" : "לא נוכח/ת"}
+                  </div>
+                  {lastLog && (
+                    <div className="tc-last">
+                      {isIn ? `כניסה: ${fmtTimeShort(new Date(open.inTime))}` : lastLog.outTime ? `יציאה אחרונה: ${fmtTimeShort(new Date(lastLog.outTime))}` : ""}
+                    </div>
+                  )}
+                  {isIn ? (
+                    <button className="tc-btn tc-btn-dark tc-punch" onClick={() => punchOut(emp.id)}><LogOut size={16} /> יציאה</button>
+                  ) : (
+                    <button className="tc-btn tc-btn-amber tc-punch" onClick={() => punchIn(emp.id)}><LogIn size={16} /> כניסה</button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="tc-section">
+        <div className="tc-section-head"><History size={18} /> היסטוריה ודוחות</div>
+        <div className="tc-filters">
+          <select className="tc-select" value={filterEmp} onChange={(e) => setFilterEmp(e.target.value)}>
+            <option value="all">כל העובדים</option>
+            {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+          </select>
+          <select className="tc-select" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)}>
+            <option value="all">כל החודשים</option>
+            {monthOptions.map((mk) => <option key={mk} value={mk}>{monthLabel(mk)}</option>)}
+          </select>
+          <button className="tc-btn tc-btn-amber tc-export" onClick={exportExcel} disabled={filteredLogs.length === 0}>
+            <Download size={16} /> ייצוא לאקסל
+          </button>
+        </div>
+
+        {filteredLogs.length === 0 ? (
+          <div className="tc-empty">אין רשומות תואמות לסינון שנבחר.</div>
+        ) : (
+          <>
+            <div className="tc-table-wrap">
+              <table className="tc-table">
+                <thead><tr><th>עובד</th><th>תאריך</th><th>כניסה</th><th>יציאה</th><th>סה״כ</th><th></th></tr></thead>
+                <tbody>
+                  {filteredLogs.map((l) => {
+                    const inD = new Date(l.inTime);
+                    return (
+                      <tr key={l.id}>
+                        <td>{empName(l.employeeId)}</td>
+                        <td>{fmtDate(inD)}</td>
+                        <td>{fmtTimeShort(inD)}</td>
+                        <td>{l.outTime ? fmtTimeShort(new Date(l.outTime)) : <span className="tc-badge tc-badge-open">בעבודה</span>}</td>
+                        <td>{l.outTime ? fmtDuration(durationMs(l.inTime, l.outTime)) : "—"}</td>
+                        <td><button className="tc-del" onClick={() => deleteLog(l.id)} title="מחק רשומה"><Trash2 size={14} /></button></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <div className="tc-totals">
+              {Object.entries(monthlyTotals).map(([empId, ms]) => (
+                <div className="tc-total-chip" key={empId}>{empName(empId)} — סה״כ <b>{fmtDuration(ms)}</b> שעות</div>
+              ))}
+            </div>
+          </>
+        )}
+      </div>
+
+      {selectedEmpId && (
+        <EmployeeModal
+          employee={employees.find((e) => e.id === selectedEmpId)}
+          logs={logs.filter((l) => l.employeeId === selectedEmpId).sort((a, b) => new Date(b.inTime) - new Date(a.inTime))}
+          editingLogId={editingLogId} editForm={editForm} setEditForm={setEditForm}
+          startEdit={startEdit} cancelEdit={cancelEdit} saveEdit={saveEdit} deleteLog={deleteLog}
+          manualOpen={manualOpen} manualForm={manualForm} setManualForm={setManualForm}
+          openManualAdd={openManualAdd} submitManual={submitManual} onClose={closeModal}
+        />
+      )}
+    </div>
+  );
+}
+
+function EmployeeModal({ employee, logs, editingLogId, editForm, setEditForm, startEdit, cancelEdit, saveEdit, deleteLog, manualOpen, manualForm, setManualForm, openManualAdd, submitManual, onClose }) {
+  if (!employee) return null;
+  const totalMs = logs.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0);
+  return (
+    <div className="tc-overlay" onClick={onClose}>
+      <div className="tc-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="tc-modal-head">
+          <div>
+            <div className="tc-modal-title"><UserRound size={18} style={{ verticalAlign: "-3px", marginLeft: 6 }} />{employee.name}</div>
+            <div className="tc-modal-meta">{logs.length} רשומות · סה״כ שעות: <b style={{ fontFamily: "'JetBrains Mono', monospace" }}>{fmtDuration(totalMs)}</b></div>
+          </div>
+          <button className="tc-modal-close" onClick={onClose}><XIcon size={18} /></button>
+        </div>
+
+        {logs.length === 0 ? <div className="tc-empty">אין עדיין רשומות נוכחות לעובד זה.</div> : logs.map((l) => {
+          const isEditing = editingLogId === l.id;
+          const inD = new Date(l.inTime);
+          const outD = l.outTime ? new Date(l.outTime) : null;
+          if (isEditing) {
+            return (
+              <div className="tc-erow" key={l.id}>
+                <div className="tc-erow-field"><span className="tc-erow-label">תאריך כניסה</span>
+                  <input type="date" className="tc-edate" value={editForm.inDate} onChange={(e) => setEditForm((f) => ({ ...f, inDate: e.target.value }))} /></div>
+                <div className="tc-erow-field"><span className="tc-erow-label">שעת כניסה</span>
+                  <input type="time" className="tc-etime" value={editForm.inTime} onChange={(e) => setEditForm((f) => ({ ...f, inTime: e.target.value }))} /></div>
+                <div className="tc-erow-field"><span className="tc-erow-label">תאריך יציאה</span>
+                  <input type="date" className="tc-edate" value={editForm.outDate} onChange={(e) => setEditForm((f) => ({ ...f, outDate: e.target.value }))} /></div>
+                <div className="tc-erow-field"><span className="tc-erow-label">שעת יציאה</span>
+                  <input type="time" className="tc-etime" value={editForm.outTime} onChange={(e) => setEditForm((f) => ({ ...f, outTime: e.target.value }))} placeholder="עדיין בעבודה" /></div>
+                <div className="tc-erow-actions">
+                  <button className="tc-icon-btn tc-icon-btn-primary" onClick={() => saveEdit(l.id)} title="שמור"><Check size={15} /></button>
+                  <button className="tc-icon-btn" onClick={cancelEdit} title="בטל"><XIcon size={15} /></button>
+                </div>
+              </div>
+            );
+          }
+          return (
+            <div className="tc-erow tc-erow-view" key={l.id}>
+              <div className="tc-erow-field"><span className="tc-erow-label">תאריך</span><span className="tc-erow-value">{fmtDate(inD)}</span></div>
+              <div className="tc-erow-field"><span className="tc-erow-label">כניסה</span><span className="tc-erow-value">{fmtTimeShort(inD)}</span></div>
+              <div className="tc-erow-field"><span className="tc-erow-label">יציאה</span><span className="tc-erow-value">{outD ? fmtTimeShort(outD) : <span className="tc-badge tc-badge-open">בעבודה</span>}</span></div>
+              <div className="tc-erow-field"><span className="tc-erow-label">סה״כ</span><span className="tc-erow-value">{outD ? fmtDuration(durationMs(l.inTime, l.outTime)) : "—"}</span></div>
+              <div className="tc-erow-actions">
+                <button className="tc-icon-btn" onClick={() => startEdit(l)} title="ערוך"><Pencil size={14} /></button>
+                <button className="tc-icon-btn tc-icon-btn-danger" onClick={() => deleteLog(l.id)} title="מחק"><Trash2 size={14} /></button>
+              </div>
+            </div>
+          );
+        })}
+
+        {manualOpen ? (
+          <div className="tc-erow">
+            <div className="tc-erow-field"><span className="tc-erow-label">תאריך כניסה</span>
+              <input type="date" className="tc-edate" value={manualForm.inDate} onChange={(e) => setManualForm((f) => ({ ...f, inDate: e.target.value }))} /></div>
+            <div className="tc-erow-field"><span className="tc-erow-label">שעת כניסה</span>
+              <input type="time" className="tc-etime" value={manualForm.inTime} onChange={(e) => setManualForm((f) => ({ ...f, inTime: e.target.value }))} /></div>
+            <div className="tc-erow-field"><span className="tc-erow-label">תאריך יציאה</span>
+              <input type="date" className="tc-edate" value={manualForm.outDate} onChange={(e) => setManualForm((f) => ({ ...f, outDate: e.target.value }))} /></div>
+            <div className="tc-erow-field"><span className="tc-erow-label">שעת יציאה</span>
+              <input type="time" className="tc-etime" value={manualForm.outTime} onChange={(e) => setManualForm((f) => ({ ...f, outTime: e.target.value }))} placeholder="אופציונלי" /></div>
+            <div className="tc-erow-actions">
+              <button className="tc-icon-btn tc-icon-btn-primary" onClick={() => submitManual(employee.id)} title="הוסף"><Check size={15} /></button>
+            </div>
+          </div>
+        ) : (
+          <button className="tc-manual-toggle" onClick={openManualAdd}><Plus size={14} style={{ verticalAlign: "-2px", marginLeft: 4 }} /> הוספת רשומה ידנית</button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<TimeClockApp />);
+</script>
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  .tc-root { direction: rtl; font-family: 'Heebo', sans-serif; background: #14181C; color: #E7EAED; min-height: 100vh; padding: 28px 20px 60px; }
+  .tc-header { max-width: 1040px; margin: 0 auto 28px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px; border-bottom: 2px solid #DDAE57; padding-bottom: 18px; }
+  .tc-title { font-weight: 800; font-size: 30px; letter-spacing: -0.5px; color: #E7EAED; margin: 0; }
+  .tc-sub { font-size: 13px; color: #8B939C; margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+  .tc-sync-dot { width: 7px; height: 7px; border-radius: 50%; background: #8B939C; display: inline-block; }
+  .tc-sync-on { background: #6FB088; box-shadow: 0 0 6px #6FB08899; }
+  .tc-clock { font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 34px; color: #DDAE57; background: #1B2028; border: 1px solid #2E3742; border-radius: 10px; padding: 8px 18px; text-align: center; min-width: 200px; }
+  .tc-clock-date { font-size: 12px; font-weight: 500; color: #8B939C; margin-top: 2px; }
+  .tc-section { max-width: 1040px; margin: 0 auto 32px; }
+  .tc-section-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; font-weight: 700; font-size: 16px; color: #E7EAED; }
+  .tc-add-row { display: flex; gap: 10px; margin-bottom: 18px; }
+  .tc-input { flex: 1; max-width: 320px; padding: 10px 14px; border-radius: 8px; border: 1px solid #2E3742; background: #1B2028; color: #E7EAED; font-family: 'Heebo', sans-serif; font-size: 14px; }
+  .tc-input::placeholder { color: #8B939C; }
+  .tc-input:focus { outline: 2px solid #DDAE57; outline-offset: 1px; }
+  .tc-btn { display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; border-radius: 8px; border: none; font-weight: 600; font-size: 14px; cursor: pointer; }
+  .tc-btn:active { transform: scale(0.97); }
+  .tc-btn-dark { background: #232A32; color: #E7EAED; border: 1px solid #2E3742; }
+  .tc-btn-amber { background: #DDAE57; color: #171308; }
+  .tc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; }
+  .tc-card { position: relative; background: #1B2028; border-radius: 4px; border: 1px solid #2E3742; border-right: 6px dashed #2E3742; padding: 16px 16px 14px; overflow: hidden; }
+  .tc-card-top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .tc-card-name { font-weight: 700; font-size: 16px; color: #E7EAED; }
+  .tc-card-name-btn { background: none; border: none; padding: 0; text-align: right; cursor: pointer; font-family: 'Heebo', sans-serif; }
+  .tc-card-name-btn:hover { color: #DDAE57; text-decoration: underline; }
+  .tc-remove { background: none; border: none; color: #8B939C; cursor: pointer; padding: 2px; }
+  .tc-remove:hover { color: #D8785F; }
+  .tc-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; margin: 8px 0 14px; }
+  .tc-dot { width: 8px; height: 8px; border-radius: 50%; }
+  .tc-status-in { color: #6FB088; }
+  .tc-status-out { color: #8B939C; }
+  .tc-last { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #8B939C; margin-bottom: 12px; }
+  .tc-punch { width: 100%; justify-content: center; padding: 12px; font-size: 15px; }
+  .tc-stamp { position: absolute; top: 14px; left: 14px; border: 3px solid; border-radius: 8px; padding: 4px 10px; font-weight: 800; font-size: 13px; transform: rotate(-14deg); animation: stampIn 1.4s ease forwards; pointer-events: none; }
+  .tc-stamp-in { color: #6FB088; border-color: #6FB088; }
+  .tc-stamp-out { color: #D8785F; border-color: #D8785F; }
+  @keyframes stampIn { 0% { opacity: 0; transform: rotate(-14deg) scale(1.6);} 15% { opacity: 1; transform: rotate(-14deg) scale(1);} 75% { opacity: 1;} 100% { opacity: 0;} }
+  .tc-empty { color: #8B939C; font-size: 14px; padding: 20px 0; }
+  .tc-filters { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+  .tc-select { padding: 9px 12px; border-radius: 8px; border: 1px solid #2E3742; background: #1B2028; color: #E7EAED; font-family: 'Heebo', sans-serif; font-size: 13px; }
+  .tc-export { margin-right: auto; }
+  .tc-table-wrap { background: #1B2028; border: 1px solid #2E3742; border-radius: 10px; overflow: hidden; }
+  table.tc-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tc-table th { text-align: right; background: #232A32; color: #E7EAED; padding: 10px 14px; font-weight: 600; font-size: 12px; }
+  .tc-table td { padding: 9px 14px; border-bottom: 1px solid #2E3742; color: #E7EAED; }
+  .tc-table tr:last-child td { border-bottom: none; }
+  .tc-table tr:hover td { background: #232A32; }
+  .tc-badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 700; background: rgba(111,176,136,0.15); color: #6FB088; }
+  .tc-del { background: none; border: none; color: #8B939C; cursor: pointer; }
+  .tc-del:hover { color: #D8785F; }
+  .tc-totals { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .tc-total-chip { background: #1B2028; border: 1px solid #2E3742; border-radius: 8px; padding: 8px 14px; font-size: 13px; color: #E7EAED; }
+  .tc-total-chip b { font-family: 'JetBrains Mono', monospace; color: #DDAE57; margin-right: 6px; }
+  .tc-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65); display: flex; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; z-index: 50; }
+  .tc-modal { background: #14181C; border: 1px solid #2E3742; border-radius: 12px; width: 100%; max-width: 680px; padding: 22px; direction: rtl; }
+  .tc-modal-head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #DDAE57; padding-bottom: 14px; margin-bottom: 16px; }
+  .tc-modal-title { font-size: 22px; font-weight: 800; color: #E7EAED; }
+  .tc-modal-meta { font-size: 13px; color: #8B939C; margin-top: 4px; }
+  .tc-modal-close { background: #1B2028; border: 1px solid #2E3742; border-radius: 8px; cursor: pointer; padding: 6px; color: #E7EAED; }
+  .tc-modal-close:hover { background: #232A32; }
+  .tc-erow { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 8px; align-items: center; background: #1B2028; border: 1px solid #2E3742; border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 13px; }
+  .tc-erow-view { grid-template-columns: 1fr 1fr 1fr auto auto; }
+  .tc-erow-label { font-size: 10px; color: #8B939C; display: block; margin-bottom: 2px; }
+  .tc-erow-field { display: flex; flex-direction: column; }
+  .tc-erow-value { font-family: 'JetBrains Mono', monospace; font-weight: 600; color: #E7EAED; }
+  .tc-edate, .tc-etime { border: 1px solid #2E3742; border-radius: 6px; padding: 6px 8px; font-family: 'Heebo', sans-serif; font-size: 12px; width: 100%; background: #232A32; color: #E7EAED; }
+  .tc-erow-actions { display: flex; gap: 6px; }
+  .tc-icon-btn { background: #232A32; border: 1px solid #2E3742; border-radius: 6px; padding: 6px; cursor: pointer; color: #E7EAED; }
+  .tc-icon-btn:hover { background: #2E3742; }
+  .tc-icon-btn-primary { background: #6FB088; border-color: #6FB088; color: #10201a; }
+  .tc-icon-btn-danger:hover { color: #D8785F; border-color: #D8785F; }
+  .tc-manual-toggle { margin-top: 10px; background: none; border: 1px dashed #2E3742; border-radius: 8px; padding: 10px; width: 100%; text-align: center; color: #8B939C; font-family: 'Heebo', sans-serif; font-size: 13px; cursor: pointer; }
+  .tc-manual-toggle:hover { border-color: #DDAE57; color: #DDAE57; }
+  @media (max-width: 620px) {
+    .tc-title { font-size: 24px; } .tc-clock { font-size: 26px; min-width: 0; }
+    .tc-erow, .tc-erow-view { grid-template-columns: 1fr 1fr; }
+    .tc-erow-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  }
+</style>
+</body>
+</html>
