@@ -245,8 +245,8 @@ function TimeClockApp() {
     rows.push(grouped.flatMap(() => ["", "", "", "", "", "", ""]));
     const totalsRow = [];
     grouped.forEach((g) => {
-      const total = g.entries.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0); const total100 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[0] : sum), 0); const total125 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[1] : sum), 0); const total150 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[2] : sum), 0);
-      totalsRow.push('סה"כ שעות', "", "", fmtDuration(total), fmtDuration(total100), fmtDuration(total125), fmtDuration(total150));
+      const total = g.entries.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0); const total100 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[0] : sum), 0); const total125 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[1] : sum), 0); const total150 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[2] : sum), 0); const totalDays = new Set(g.entries.map((l) => toDateInput(new Date(l.inTime)))).size;
+      totalsRow.push(`סה"כ שעות (${totalDays} ימים)`, "", "", fmtDuration(total), fmtDuration(total100), fmtDuration(total125), fmtDuration(total150));
     });
     rows.push(totalsRow);
 
