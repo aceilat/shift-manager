@@ -84,7 +84,7 @@ function TimeClockApp() {
   const [newName, setNewName] = useState("");
   const [stampFx, setStampFx] = useState({});
   const [filterEmp, setFilterEmp] = useState("all");
-  const [filterMonth, setFilterMonth] = useState("all");
+  const [filterMonth, setFilterMonth] = useState("today");
   const [selectedEmpId, setSelectedEmpId] = useState(null);
   const [editingLogId, setEditingLogId] = useState(null);
   const [editForm, setEditForm] = useState({ inDate: "", inTime: "", outDate: "", outTime: "" });
@@ -207,7 +207,7 @@ function TimeClockApp() {
   const filteredLogs = useMemo(() => {
     return logs
       .filter((l) => (filterEmp === "all" ? true : l.employeeId === filterEmp))
-      .filter((l) => (filterMonth === "all" ? true : monthKey(new Date(l.inTime)) === filterMonth))
+      .filter((l) => (filterMonth === "today" ? toDateInput(new Date(l.inTime)) === toDateInput(new Date()) : filterMonth === "all" ? true : monthKey(new Date(l.inTime)) === filterMonth))
       .sort((a, b) => new Date(b.inTime) - new Date(a.inTime));
   }, [logs, filterEmp, filterMonth]);
 
@@ -256,7 +256,7 @@ function TimeClockApp() {
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "דוח נוכחות");
-    const label = filterMonth === "all" ? "הכל" : monthLabel(filterMonth);
+    const label = filterMonth === "today" ? "היום" : filterMonth === "all" ? "הכל" : monthLabel(filterMonth);
     XLSX.writeFile(wb, `דוח-נוכחות-${label}.xlsx`);
   }
 
@@ -330,7 +330,7 @@ function TimeClockApp() {
             {employees.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
           <select className="tc-select" value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)}>
-            <option value="all">כל החודשים</option>
+            <option value="today">היום</option><option value="all">כל החודשים</option>
             {monthOptions.map((mk) => <option key={mk} value={mk}>{monthLabel(mk)}</option>)}
           </select>
           <button className="tc-btn tc-btn-amber tc-export" onClick={exportExcel} disabled={filteredLogs.length === 0}>
