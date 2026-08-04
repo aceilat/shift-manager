@@ -58,7 +58,7 @@ const PALETTE = {
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 function fmtTime(d) { return d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
 function fmtTimeShort(d) { return d.toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }); }
-function fmtDate(d) { return d.toLocaleDateString("he-IL", { day: "2-digit", month: "2-digit", year: "numeric" }); }
+function fmtDate(d) { var __dn = ["יום א", "יום ב", "יום ג", "יום ד", "יום ה", "יום ו", "שבת"]; return __dn[d.getDay()] + " " + d.toLocaleDateString("he-IL", { day: "2-digit", month: "2-digit", year: "numeric" }); }
 function monthKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
 const HEB_MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
 function monthLabel(key) { const [y, m] = key.split("-"); return `${HEB_MONTHS[parseInt(m, 10) - 1]} ${y}`; }
