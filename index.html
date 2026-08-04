@@ -228,31 +228,31 @@ function TimeClockApp() {
 
     const maxRows = Math.max(0, ...grouped.map((g) => g.entries.length));
     const row1 = [], row2 = [];
-    grouped.forEach((g) => { row1.push(g.name, "", "", "", "", ""); row2.push("תאריך", "כניסה", "יציאה", 'סה"כ שעות', "נוספות 125%", "נוספות 150%"); });
+    grouped.forEach((g) => { row1.push(g.name, "", "", "", "", "", ""); row2.push("תאריך", "כניסה", "יציאה", 'סה"כ שעות', "100%", "נוספות 125%", "נוספות 150%"); });
     const rows = [row1, row2];
 
     for (let i = 0; i < maxRows; i++) {
       const row = [];
       grouped.forEach((g) => {
         const l = g.entries[i];
-        if (!l) { row.push("", "", "", "", "", ""); return; }
+        if (!l) { row.push("", "", "", "", "", "", ""); return; }
         const inD = new Date(l.inTime);
         const dur = l.outTime ? durationMs(l.inTime, l.outTime) : 0; const ot = l.outTime ? splitOT(dur) : [0, 0, 0];
-        row.push(fmtDate(inD), fmtTimeShort(inD), l.outTime ? fmtTimeShort(new Date(l.outTime)) : "בעבודה", l.outTime ? fmtDuration(dur) : "", l.outTime ? fmtDuration(ot[1]) : "", l.outTime ? fmtDuration(ot[2]) : "");
+        row.push(fmtDate(inD), fmtTimeShort(inD), l.outTime ? fmtTimeShort(new Date(l.outTime)) : "בעבודה", l.outTime ? fmtDuration(dur) : "", l.outTime ? fmtDuration(ot[0]) : "", l.outTime ? fmtDuration(ot[1]) : "", l.outTime ? fmtDuration(ot[2]) : "");
       });
       rows.push(row);
     }
-    rows.push(grouped.flatMap(() => ["", "", "", "", "", ""]));
+    rows.push(grouped.flatMap(() => ["", "", "", "", "", "", ""]));
     const totalsRow = [];
     grouped.forEach((g) => {
-      const total = g.entries.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0); const total125 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[1] : sum), 0); const total150 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[2] : sum), 0);
-      totalsRow.push('סה"כ שעות', "", "", fmtDuration(total), fmtDuration(total125), fmtDuration(total150));
+      const total = g.entries.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0); const total100 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[0] : sum), 0); const total125 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[1] : sum), 0); const total150 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[2] : sum), 0);
+      totalsRow.push('סה"כ שעות', "", "", fmtDuration(total), fmtDuration(total100), fmtDuration(total125), fmtDuration(total150));
     });
     rows.push(totalsRow);
 
     const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws["!merges"] = grouped.map((g, idx) => ({ s: { r: 0, c: idx * 6 }, e: { r: 0, c: idx * 6 + 5 } }));
-    ws["!cols"] = grouped.flatMap(() => [{ wch: 13 }, { wch: 9 }, { wch: 9 }, { wch: 12 }, { wch: 10 }, { wch: 10 }]);
+    ws["!merges"] = grouped.map((g, idx) => ({ s: { r: 0, c: idx * 7 }, e: { r: 0, c: idx * 7 + 6 } }));
+    ws["!cols"] = grouped.flatMap(() => [{ wch: 13 }, { wch: 9 }, { wch: 9 }, { wch: 12 }, { wch: 10 }, { wch: 10 }, { wch: 10 }]);
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "דוח נוכחות");
