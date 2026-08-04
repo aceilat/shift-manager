@@ -62,7 +62,7 @@ function fmtDate(d) { var __dn = ["יום א", "יום ב", "יום ג", "יום
 function monthKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
 const HEB_MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
 function monthLabel(key) { const [y, m] = key.split("-"); return `${HEB_MONTHS[parseInt(m, 10) - 1]} ${y}`; }
-function durationMs(inISO, outISO) { return new Date(outISO).getTime() - new Date(inISO).getTime(); } function splitOT(ms) { var eight = 8 * 3600000, ten = 10 * 3600000; var reg = Math.min(ms, eight); var ot125 = Math.max(0, Math.min(ms, ten) - eight); var ot150 = Math.max(0, ms - ten); return [reg, ot125, ot150]; }
+function durationMs(inISO, outISO) { return new Date(outISO).getTime() - new Date(inISO).getTime(); } function splitOT(ms) { var eight = 8 * 3600000, ten = 10 * 3600000; var reg = Math.min(ms, eight); var ot125 = Math.max(0, Math.min(ms, ten) - eight); var ot150 = Math.max(0, ms - ten); return [reg, ot125, ot150]; } function roundUpDuration(ms) { var totalMin = Math.round(ms / 60000); var rem = totalMin % 60; if (rem >= 55 && rem < 60) totalMin += (60 - rem); return totalMin * 60000; } function splitOTFromOffset(offset, ms) { var eight = 8 * 3600000, ten = 10 * 3600000; var start = offset, end = offset + ms; var reg = Math.max(0, Math.min(end, eight) - Math.min(start, eight)); var ot125 = Math.max(0, Math.min(end, ten) - Math.min(Math.max(start, eight), ten)); var ot150 = Math.max(0, end - Math.max(start, ten)); return [reg, ot125, ot150]; }
 function fmtDuration(ms) {
   if (ms < 0) ms = 0;
   const totalMin = Math.round(ms / 60000);
@@ -226,7 +226,7 @@ function TimeClockApp() {
       entries: filteredLogs.filter((l) => l.employeeId === id).sort((a, b) => new Date(a.inTime) - new Date(b.inTime)),
     }));
 
-    const maxRows = Math.max(0, ...grouped.map((g) => g.entries.length));
+    grouped.forEach((g) => { var dayOffset = {}; g.otData = g.entries.map((l) => { if (!l.outTime) return null; var raw = durationMs(l.inTime, l.outTime); var rdur = roundUpDuration(raw); var day = toDateInput(new Date(l.inTime)); var offset = dayOffset[day] || 0; var parts = splitOTFromOffset(offset, rdur); dayOffset[day] = offset + rdur; return { dur: rdur, parts: parts }; }); }); const maxRows = Math.max(0, ...grouped.map((g) => g.entries.length));
     const row1 = [], row2 = [];
     grouped.forEach((g) => { row1.push(g.name, "", "", "", "", "", ""); row2.push("תאריך", "כניסה", "יציאה", 'סה"כ שעות', "100%", "נוספות 125%", "נוספות 150%"); });
     const rows = [row1, row2];
@@ -237,15 +237,15 @@ function TimeClockApp() {
         const l = g.entries[i];
         if (!l) { row.push("", "", "", "", "", "", ""); return; }
         const inD = new Date(l.inTime);
-        const dur = l.outTime ? durationMs(l.inTime, l.outTime) : 0; const ot = l.outTime ? splitOT(dur) : [0, 0, 0];
-        row.push(fmtDate(inD), fmtTimeShort(inD), l.outTime ? fmtTimeShort(new Date(l.outTime)) : "בעבודה", l.outTime ? fmtDuration(dur) : "", l.outTime ? fmtDuration(ot[0]) : "", l.outTime ? fmtDuration(ot[1]) : "", l.outTime ? fmtDuration(ot[2]) : "");
+        const od = g.otData[i];
+        row.push(fmtDate(inD), fmtTimeShort(inD), l.outTime ? fmtTimeShort(new Date(l.outTime)) : "בעבודה", od ? fmtDuration(od.dur) : "", od ? fmtDuration(od.parts[0]) : "", od ? fmtDuration(od.parts[1]) : "", od ? fmtDuration(od.parts[2]) : "");
       });
       rows.push(row);
     }
     rows.push(grouped.flatMap(() => ["", "", "", "", "", "", ""]));
     const totalsRow = [];
     grouped.forEach((g) => {
-      const total = g.entries.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0); const total100 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[0] : sum), 0); const total125 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[1] : sum), 0); const total150 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[2] : sum), 0); const totalDays = new Set(g.entries.map((l) => toDateInput(new Date(l.inTime)))).size;
+      const total = g.otData.reduce((sum, od) => od ? sum + od.dur : sum, 0); const total100 = g.otData.reduce((sum, od) => od ? sum + od.parts[0] : sum, 0); const total125 = g.otData.reduce((sum, od) => od ? sum + od.parts[1] : sum, 0); const total150 = g.otData.reduce((sum, od) => od ? sum + od.parts[2] : sum, 0); const totalDays = new Set(g.entries.map((l) => toDateInput(new Date(l.inTime)))).size;
       totalsRow.push(`סה"כ שעות (${totalDays} ימים)`, "", "", fmtDuration(total), fmtDuration(total100), fmtDuration(total125), fmtDuration(total150));
     });
     rows.push(totalsRow);
