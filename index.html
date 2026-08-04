@@ -62,7 +62,7 @@ function fmtDate(d) { return d.toLocaleDateString("he-IL", { day: "2-digit", mon
 function monthKey(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
 const HEB_MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
 function monthLabel(key) { const [y, m] = key.split("-"); return `${HEB_MONTHS[parseInt(m, 10) - 1]} ${y}`; }
-function durationMs(inISO, outISO) { return new Date(outISO).getTime() - new Date(inISO).getTime(); }
+function durationMs(inISO, outISO) { return new Date(outISO).getTime() - new Date(inISO).getTime(); } function splitOT(ms) { var eight = 8 * 3600000, ten = 10 * 3600000; var reg = Math.min(ms, eight); var ot125 = Math.max(0, Math.min(ms, ten) - eight); var ot150 = Math.max(0, ms - ten); return [reg, ot125, ot150]; }
 function fmtDuration(ms) {
   if (ms < 0) ms = 0;
   const totalMin = Math.round(ms / 60000);
@@ -197,7 +197,7 @@ function TimeClockApp() {
   }
   function closeModal() { setSelectedEmpId(null); setEditingLogId(null); setManualOpen(false); }
 
-  const empName = (id) => { const e = employees.find((x) => x.id === id); return e ? e.name : "עובד שהוסר"; }; const currentMonthKey = monthKey(now); const monthlyTotalsByEmp = useMemo(() => { const totals = {}; logs.forEach((l) => { if (l.outTime && monthKey(new Date(l.inTime)) === currentMonthKey) totals[l.employeeId] = (totals[l.employeeId] || 0) + durationMs(l.inTime, l.outTime); }); return totals; }, [logs, currentMonthKey]);
+  const empName = (id) => { const e = employees.find((x) => x.id === id); return e ? e.name : "עובד שהוסר"; }; const currentMonthKey = monthKey(now); const monthlyTotalsByEmp = useMemo(() => { const totals = {}; logs.forEach((l) => { if (l.outTime && monthKey(new Date(l.inTime)) === currentMonthKey) totals[l.employeeId] = (totals[l.employeeId] || 0) + durationMs(l.inTime, l.outTime); }); return totals; }, [logs, currentMonthKey]); const monthlyDaysByEmp = useMemo(() => { const map = {}; logs.forEach((l) => { if (monthKey(new Date(l.inTime)) === currentMonthKey) { if (!map[l.employeeId]) map[l.employeeId] = new Set(); map[l.employeeId].add(toDateInput(new Date(l.inTime))); } }); const counts = {}; Object.keys(map).forEach((k) => { counts[k] = map[k].size; }); return counts; }, [logs, currentMonthKey]);
 
   const monthOptions = useMemo(() => {
     const set = new Set(logs.map((l) => monthKey(new Date(l.inTime))));
@@ -228,31 +228,31 @@ function TimeClockApp() {
 
     const maxRows = Math.max(0, ...grouped.map((g) => g.entries.length));
     const row1 = [], row2 = [];
-    grouped.forEach((g) => { row1.push(g.name, "", "", ""); row2.push("תאריך", "כניסה", "יציאה", 'סה"כ שעות'); });
+    grouped.forEach((g) => { row1.push(g.name, "", "", "", "", ""); row2.push("תאריך", "כניסה", "יציאה", 'סה"כ שעות', "נוספות 125%", "נוספות 150%"); });
     const rows = [row1, row2];
 
     for (let i = 0; i < maxRows; i++) {
       const row = [];
       grouped.forEach((g) => {
         const l = g.entries[i];
-        if (!l) { row.push("", "", "", ""); return; }
+        if (!l) { row.push("", "", "", "", "", ""); return; }
         const inD = new Date(l.inTime);
-        const dur = l.outTime ? durationMs(l.inTime, l.outTime) : 0;
-        row.push(fmtDate(inD), fmtTimeShort(inD), l.outTime ? fmtTimeShort(new Date(l.outTime)) : "בעבודה", l.outTime ? fmtDuration(dur) : "");
+        const dur = l.outTime ? durationMs(l.inTime, l.outTime) : 0; const ot = l.outTime ? splitOT(dur) : [0, 0, 0];
+        row.push(fmtDate(inD), fmtTimeShort(inD), l.outTime ? fmtTimeShort(new Date(l.outTime)) : "בעבודה", l.outTime ? fmtDuration(dur) : "", l.outTime ? fmtDuration(ot[1]) : "", l.outTime ? fmtDuration(ot[2]) : "");
       });
       rows.push(row);
     }
-    rows.push(grouped.flatMap(() => ["", "", "", ""]));
+    rows.push(grouped.flatMap(() => ["", "", "", "", "", ""]));
     const totalsRow = [];
     grouped.forEach((g) => {
-      const total = g.entries.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0);
-      totalsRow.push('סה"כ שעות', "", "", fmtDuration(total));
+      const total = g.entries.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0); const total125 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[1] : sum), 0); const total150 = g.entries.reduce((sum, l) => (l.outTime ? sum + splitOT(durationMs(l.inTime, l.outTime))[2] : sum), 0);
+      totalsRow.push('סה"כ שעות', "", "", fmtDuration(total), fmtDuration(total125), fmtDuration(total150));
     });
     rows.push(totalsRow);
 
     const ws = XLSX.utils.aoa_to_sheet(rows);
-    ws["!merges"] = grouped.map((g, idx) => ({ s: { r: 0, c: idx * 4 }, e: { r: 0, c: idx * 4 + 3 } }));
-    ws["!cols"] = grouped.flatMap(() => [{ wch: 13 }, { wch: 9 }, { wch: 9 }, { wch: 12 }]);
+    ws["!merges"] = grouped.map((g, idx) => ({ s: { r: 0, c: idx * 6 }, e: { r: 0, c: idx * 6 + 5 } }));
+    ws["!cols"] = grouped.flatMap(() => [{ wch: 13 }, { wch: 9 }, { wch: 9 }, { wch: 12 }, { wch: 10 }, { wch: 10 }]);
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "דוח נוכחות");
@@ -310,7 +310,7 @@ function TimeClockApp() {
                       {isIn ? `כניסה: ${fmtTimeShort(new Date(open.inTime))}` : lastLog.outTime ? `יציאה אחרונה: ${fmtTimeShort(new Date(lastLog.outTime))}` : ""}
                     </div>
                   )}
-                  <div className="tc-last">שעות החודש: <b>{fmtDuration(monthlyTotalsByEmp[emp.id] || 0)}</b></div>{isIn ? (
+                  <div className="tc-last">שעות החודש: <b>{fmtDuration(monthlyTotalsByEmp[emp.id] || 0)}</b> · {monthlyDaysByEmp[emp.id] || 0} ימים</div>{isIn ? (
                     <button className="tc-btn tc-btn-dark tc-punch" onClick={() => punchOut(emp.id)}><LogOut size={16} /> יציאה</button>
                   ) : (
                     <button className="tc-btn tc-btn-amber tc-punch" onClick={() => punchIn(emp.id)}><LogIn size={16} /> כניסה</button>
@@ -363,8 +363,8 @@ function TimeClockApp() {
               </table>
             </div>
             <div className="tc-totals">
-              {Object.entries(monthlyTotals).map(([empId, ms]) => (
-                <div className="tc-total-chip" key={empId}>{empName(empId)} — סה״כ <b>{fmtDuration(ms)}</b> שעות</div>
+              {Object.entries(monthlyTotalsByEmp).map(([empId, ms]) => (
+                <div className="tc-total-chip" key={empId}>{empName(empId)} — החודש: <b>{fmtDuration(ms)}</b> שעות · {monthlyDaysByEmp[empId] || 0} ימים</div>
               ))}
             </div>
           </>
@@ -387,14 +387,14 @@ function TimeClockApp() {
 
 function EmployeeModal({ employee, logs, editingLogId, editForm, setEditForm, startEdit, cancelEdit, saveEdit, deleteLog, manualOpen, manualForm, setManualForm, openManualAdd, submitManual, onClose }) {
   if (!employee) return null;
-  const totalMs = logs.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0);
+  const totalMs = logs.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0); const otTotals = logs.reduce((acc, l) => { if (l.outTime) { const s = splitOT(durationMs(l.inTime, l.outTime)); acc[0] += s[0]; acc[1] += s[1]; acc[2] += s[2]; } return acc; }, [0, 0, 0]);
   return (
     <div className="tc-overlay" onClick={onClose}>
       <div className="tc-modal" onClick={(e) => e.stopPropagation()}>
         <div className="tc-modal-head">
           <div>
             <div className="tc-modal-title"><UserRound size={18} style={{ verticalAlign: "-3px", marginLeft: 6 }} />{employee.name}</div>
-            <div className="tc-modal-meta">{logs.length} רשומות · סה״כ שעות: <b style={{ fontFamily: "'JetBrains Mono', monospace" }}>{fmtDuration(totalMs)}</b></div>
+            <div className="tc-modal-meta">{logs.length} רשומות · סה״כ שעות: <b style={{ fontFamily: "'JetBrains Mono', monospace" }}>{fmtDuration(totalMs)}</b><br/>רגיל: <b>{fmtDuration(otTotals[0])}</b> · נוספות 125%: <b>{fmtDuration(otTotals[1])}</b> · נוספות 150%: <b>{fmtDuration(otTotals[2])}</b></div>
           </div>
           <button className="tc-modal-close" onClick={onClose}><XIcon size={18} /></button>
         </div>
