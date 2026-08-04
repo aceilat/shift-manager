@@ -197,7 +197,7 @@ function TimeClockApp() {
   }
   function closeModal() { setSelectedEmpId(null); setEditingLogId(null); setManualOpen(false); }
 
-  const empName = (id) => { const e = employees.find((x) => x.id === id); return e ? e.name : "עובד שהוסר"; };
+  const empName = (id) => { const e = employees.find((x) => x.id === id); return e ? e.name : "עובד שהוסר"; }; const currentMonthKey = monthKey(now); const monthlyTotalsByEmp = useMemo(() => { const totals = {}; logs.forEach((l) => { if (l.outTime && monthKey(new Date(l.inTime)) === currentMonthKey) totals[l.employeeId] = (totals[l.employeeId] || 0) + durationMs(l.inTime, l.outTime); }); return totals; }, [logs, currentMonthKey]);
 
   const monthOptions = useMemo(() => {
     const set = new Set(logs.map((l) => monthKey(new Date(l.inTime))));
@@ -310,7 +310,7 @@ function TimeClockApp() {
                       {isIn ? `כניסה: ${fmtTimeShort(new Date(open.inTime))}` : lastLog.outTime ? `יציאה אחרונה: ${fmtTimeShort(new Date(lastLog.outTime))}` : ""}
                     </div>
                   )}
-                  {isIn ? (
+                  <div className="tc-last">שעות החודש: <b>{fmtDuration(monthlyTotalsByEmp[emp.id] || 0)}</b></div>{isIn ? (
                     <button className="tc-btn tc-btn-dark tc-punch" onClick={() => punchOut(emp.id)}><LogOut size={16} /> יציאה</button>
                   ) : (
                     <button className="tc-btn tc-btn-amber tc-punch" onClick={() => punchIn(emp.id)}><LogIn size={16} /> כניסה</button>
