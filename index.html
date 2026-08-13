@@ -375,7 +375,7 @@ function TimeClockApp() {
         <EmployeeModal
           employee={employees.find((e) => e.id === selectedEmpId)}
           logs={logs.filter((l) => l.employeeId === selectedEmpId).sort((a, b) => new Date(b.inTime) - new Date(a.inTime))}
-          editingLogId={editingLogId} editForm={editForm} setEditForm={setEditForm}
+          isAdmin={isAdmin} editingLogId={editingLogId} editForm={editForm} setEditForm={setEditForm}
           startEdit={startEdit} cancelEdit={cancelEdit} saveEdit={saveEdit} deleteLog={deleteLog}
           manualOpen={manualOpen} manualForm={manualForm} setManualForm={setManualForm}
           openManualAdd={openManualAdd} submitManual={submitManual} onClose={closeModal}
@@ -385,7 +385,7 @@ function TimeClockApp() {
   );
 }
 
-function EmployeeModal({ employee, logs, editingLogId, editForm, setEditForm, startEdit, cancelEdit, saveEdit, deleteLog, manualOpen, manualForm, setManualForm, openManualAdd, submitManual, onClose }) {
+function EmployeeModal({ isAdmin, employee, logs, editingLogId, editForm, setEditForm, startEdit, cancelEdit, saveEdit, deleteLog, manualOpen, manualForm, setManualForm, openManualAdd, submitManual, onClose }) {
   if (!employee) return null;
   const totalMs = logs.reduce((sum, l) => (l.outTime ? sum + durationMs(l.inTime, l.outTime) : sum), 0); const otTotals = logs.reduce((acc, l) => { if (l.outTime) { const s = splitOT(durationMs(l.inTime, l.outTime)); acc[0] += s[0]; acc[1] += s[1]; acc[2] += s[2]; } return acc; }, [0, 0, 0]);
   return (
