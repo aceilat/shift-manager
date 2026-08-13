@@ -89,7 +89,7 @@ function TimeClockApp() {
   const [editingLogId, setEditingLogId] = useState(null);
   const [editForm, setEditForm] = useState({ inDate: "", inTime: "", outDate: "", outTime: "" });
   const [manualOpen, setManualOpen] = useState(false);
-  const [manualForm, setManualForm] = useState({ inDate: "", inTime: "", outDate: "", outTime: "" });
+  const [manualForm, setManualForm] = useState({ inDate: "", inTime: "", outDate: "", outTime: "" }); const [isAdmin, setIsAdmin] = useState(() => localStorage.getItem("tc_admin") === "1");
   const fxTimers = useRef({});
 
   useEffect(() => {
@@ -195,7 +195,7 @@ function TimeClockApp() {
       setManualOpen(false);
     } catch (err) { alert("שגיאה בשמירה: " + err.message); }
   }
-  function closeModal() { setSelectedEmpId(null); setEditingLogId(null); setManualOpen(false); }
+  function closeModal() { setSelectedEmpId(null); setEditingLogId(null); setManualOpen(false); } function adminLogin() { var p = prompt("סיסמת מנהל:"); if (p === null) return; if (p === "ac1971") { localStorage.setItem("tc_admin", "1"); setIsAdmin(true); } else { alert("סיסמה שגויה"); } } function adminLogout() { if (!confirm("לצאת ממצב מנהל?")) return; localStorage.removeItem("tc_admin"); setIsAdmin(false); }
 
   const empName = (id) => { const e = employees.find((x) => x.id === id); return e ? e.name : "עובד שהוסר"; }; const currentMonthKey = monthKey(now); const monthlyTotalsByEmp = useMemo(() => { const totals = {}; logs.forEach((l) => { if (l.outTime && monthKey(new Date(l.inTime)) === currentMonthKey) totals[l.employeeId] = (totals[l.employeeId] || 0) + durationMs(l.inTime, l.outTime); }); return totals; }, [logs, currentMonthKey]); const monthlyDaysByEmp = useMemo(() => { const map = {}; logs.forEach((l) => { if (monthKey(new Date(l.inTime)) === currentMonthKey) { if (!map[l.employeeId]) map[l.employeeId] = new Set(); map[l.employeeId].add(toDateInput(new Date(l.inTime))); } }); const counts = {}; Object.keys(map).forEach((k) => { counts[k] = map[k].size; }); return counts; }, [logs, currentMonthKey]);
 
@@ -272,13 +272,13 @@ function TimeClockApp() {
         </div>
         <div>
           <div className="tc-clock">{fmtTime(now)}</div>
-          <div className="tc-clock-date">{fmtDate(now)}</div>
+          <div className="tc-clock-date">{fmtDate(now)}</div><div style={{ marginTop: 8, textAlign: "center" }}>{isAdmin ? <button className="tc-btn tc-btn-dark" onClick={adminLogout} style={{ width: "100%", justifyContent: "center", fontSize: 12, padding: "6px 10px" }}>יציאת מנהל</button> : <button className="tc-btn tc-btn-dark" onClick={adminLogin} style={{ width: "100%", justifyContent: "center", fontSize: 12, padding: "6px 10px" }}>כניסת מנהל</button>}</div>
         </div>
       </div>
 
       <div className="tc-section">
         <div className="tc-section-head"><Users size={18} /> עובדים</div>
-        <div className="tc-add-row">
+        <div className="tc-add-row" style={isAdmin ? null : { display: "none" }}>
           <input className="tc-input" placeholder="שם עובד חדש..." value={newName}
             onChange={(e) => setNewName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && addEmployee()} />
@@ -299,7 +299,7 @@ function TimeClockApp() {
                   {fx && <div className={`tc-stamp ${fx === "in" ? "tc-stamp-in" : "tc-stamp-out"}`}>{fx === "in" ? "נכנס/ה" : "יצא/ה"}</div>}
                   <div className="tc-card-top">
                     <button className="tc-card-name tc-card-name-btn" onClick={() => setSelectedEmpId(emp.id)}>{emp.name}</button>
-                    <button className="tc-remove" onClick={() => removeEmployee(emp.id)} title="מחק עובד"><Trash2 size={15} /></button>
+                    {isAdmin && (<button className="tc-remove" onClick={() => removeEmployee(emp.id)} title="מחק עובד"><Trash2 size={15} /></button>)}
                   </div>
                   <div className={`tc-status ${isIn ? "tc-status-in" : "tc-status-out"}`}>
                     <span className="tc-dot" style={{ background: isIn ? PALETTE.sage : PALETTE.textDim }} />
@@ -355,7 +355,7 @@ function TimeClockApp() {
                         <td>{fmtTimeShort(inD)}</td>
                         <td>{l.outTime ? fmtTimeShort(new Date(l.outTime)) : <span className="tc-badge tc-badge-open">בעבודה</span>}</td>
                         <td>{l.outTime ? fmtDuration(durationMs(l.inTime, l.outTime)) : "—"}</td>
-                        <td><button className="tc-del" onClick={() => deleteLog(l.id)} title="מחק רשומה"><Trash2 size={14} /></button></td>
+                        <td>{isAdmin && (<button className="tc-del" onClick={() => deleteLog(l.id)} title="מחק רשומה"><Trash2 size={14} /></button>)}</td>
                       </tr>
                     );
                   })}
@@ -428,8 +428,8 @@ function EmployeeModal({ employee, logs, editingLogId, editForm, setEditForm, st
               <div className="tc-erow-field"><span className="tc-erow-label">יציאה</span><span className="tc-erow-value">{outD ? fmtTimeShort(outD) : <span className="tc-badge tc-badge-open">בעבודה</span>}</span></div>
               <div className="tc-erow-field"><span className="tc-erow-label">סה״כ</span><span className="tc-erow-value">{outD ? fmtDuration(durationMs(l.inTime, l.outTime)) : "—"}</span></div>
               <div className="tc-erow-actions">
-                <button className="tc-icon-btn" onClick={() => startEdit(l)} title="ערוך"><Pencil size={14} /></button>
-                <button className="tc-icon-btn tc-icon-btn-danger" onClick={() => deleteLog(l.id)} title="מחק"><Trash2 size={14} /></button>
+                {isAdmin && (<button className="tc-icon-btn" onClick={() => startEdit(l)} title="ערוך"><Pencil size={14} /></button>)}
+                {isAdmin && (<button className="tc-icon-btn tc-icon-btn-danger" onClick={() => deleteLog(l.id)} title="מחק"><Trash2 size={14} /></button>)}
               </div>
             </div>
           );
@@ -450,7 +450,7 @@ function EmployeeModal({ employee, logs, editingLogId, editForm, setEditForm, st
             </div>
           </div>
         ) : (
-          <button className="tc-manual-toggle" onClick={openManualAdd}><Plus size={14} style={{ verticalAlign: "-2px", marginLeft: 4 }} /> הוספת רשומה ידנית</button>
+          {isAdmin && (<button className="tc-manual-toggle" onClick={openManualAdd}><Plus size={14} style={{ verticalAlign: "-2px", marginLeft: 4 }} /> הוספת רשומה ידנית</button>)}
         )}
       </div>
     </div>
